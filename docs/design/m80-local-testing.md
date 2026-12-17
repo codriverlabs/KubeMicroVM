@@ -166,11 +166,15 @@ The UAT calls `https://<uuid>.lambda-microvm.<region>.on.aws/` — the real AWS
 hostname. It resolves to real AWS, which rejects the m80-issued token with
 `Token authentication failed`. The call never reaches m80.
 
-Fix requires wildcard DNS + TLS in m80 so the cluster resolves those hostnames
-to m80 instead. Tracked in
-[INTENTIUS/m80#45](https://github.com/INTENTIUS/m80/issues/45). These tests
-pass on real EKS (confirmed) — tagged `m80-endpoint-auth` and excluded only
-when `EMULATED=true`.
+m80 v0.5.0 and later fix this under `M80_VM_ENDPOINTS=1`: m80 serves VM
+endpoints over HTTPS, and a DNS helper on the k3d network resolves those
+hostnames to it ([m80 guide](https://github.com/INTENTIUS/m80/blob/v0.6.0/docs/kubemicrovm.md#vm-endpoints-in-the-suite)).
+The Makefile sets it for k3d, so these tests now run against m80.
+`make m80-run M80_VM_ENDPOINTS=0` excludes them again.
+
+NET-01, NET-02 and NET-04 also carry `m80-guest-egress`, which stays excluded
+when `EMULATED=true`. They ask code inside the VM to fetch a public URL, and
+m80 runs no guest code. All of these pass on real EKS (confirmed).
 
 ## CI Release Gate (native-build.yml `uat-m80` job)
 
