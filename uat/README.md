@@ -83,9 +83,10 @@ robot --outputdir results -i performance tests/
 robot --outputdir results tests/
 
 # On an emulated control plane (m80/k3d) — skip EKS-only checks (Pod Identity)
-# and the known endpoint-auth gap (VM endpoint hostnames resolve to real AWS,
-# not m80 — see docs/design/m80-local-testing.md)
-robot --outputdir results --exclude performance --exclude m80-endpoint-auth \
+# and the tests that need code inside the VM to reach the internet. Add
+# --exclude m80-endpoint-auth when m80 does not serve VM endpoints
+# (M80_VM_ENDPOINTS unset) — see docs/design/m80-local-testing.md
+robot --outputdir results --exclude performance --exclude m80-guest-egress \
   --variable EMULATED:true tests/
 ```
 

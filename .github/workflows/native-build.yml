@@ -99,10 +99,16 @@ jobs:
           # directly as part of testing the real install flow) — same circular
           # dependency, at the test-content level this time. These still run in any
           # other context (local dev, ad-hoc post-release verification).
+          #
+          # M80_VM_ENDPOINTS=1 has m80 serve VM endpoints and gives the Robot runner
+          # a DNS helper that resolves *.lambda-microvm.<region>.on.aws to m80, so
+          # the m80-endpoint-auth tests (QS-07, INJ-08, AUTO-02, MEM-07, CPU-03) run
+          # here. It is the Makefile's k3d default, and is set here so the gate
+          # does not depend on that default. Needs m80 v0.5.0 or newer.
           for attempt in 1 2; do
             echo "::group::UAT attempt ${attempt}"
             set +e
-            make full CHART_VERSION="${CHART_VERSION}" RELEASE_GATE=true 2>&1 | tee "/tmp/uat-attempt-${attempt}.log"
+            make full CHART_VERSION="${CHART_VERSION}" RELEASE_GATE=true M80_VM_ENDPOINTS=1 2>&1 | tee "/tmp/uat-attempt-${attempt}.log"
             RC=${PIPESTATUS[0]}
             set -e
             echo "::endgroup::"
