@@ -8,11 +8,16 @@
 #   make m80-up                # bring up the stack only (leave it running)
 #   make m80-run               # run the suite against a running stack
 #   make m80-down              # tear the cluster down
+#   make full-drills           # m80's failure drills on a fresh stack, then tear down
 #
 # Overridable variables (all have sensible defaults):
 #   CHART_VERSION    KubeMicroVM Helm chart version to install  (default: nearest git tag)
 #   M80_IMAGE        m80 container image                        (default: latest release)
 #   M80_DIR          where to clone m80                        (default: .m80/)
+#   M80_INJECTION    1 to start m80 with failure injection, which m80-drills
+#                    needs (default: 0)
+#   DRILLS           which of m80's drills m80-drills runs: break-it,
+#                    quota-refusal or all (default: all)
 #   REGION           AWS region passed to the operator          (default: us-east-1)
 #   RESULTS          Robot Framework output directory           (default: uat/results/m80/)
 #   MAX_ACCOUNT_MEMORY_MIB  m80 memory ceiling                 (default: 262144)
@@ -63,13 +68,22 @@ endif
 # Defaults to false so local `make full`/`make m80-run` still exercises them.
 RELEASE_GATE ?= false
 
+# m80's failure drills (uat/drills.sh) make m80 fail on purpose and check the
+# operator reports it: a failed image build, a failed network connector, and a
+# MicroVM refused by the account memory quota. break-it needs m80 started with
+# -enable-injection, which M80_INJECTION=1 asks m80's up.sh for. Off by default,
+# because nothing but the drills needs it. The drills use the k3d-m80-uat
+# context, so they run with CLUSTER_PROVIDER=k3d only.
+M80_INJECTION ?= 0
+DRILLS        ?= all
+
 # k3s-xpress provider — only used when CLUSTER_PROVIDER=k3s-xpress
 K3S_XPRESS_CLUSTER ?=
 K3S_XPRESS_REGION  ?= $(REGION)
 
 # ─── Phony targets ────────────────────────────────────────────────────────────
 
-.PHONY: full m80-up m80-run m80-down m80-clean m80-deps \
+.PHONY: full full-drills m80-up m80-run m80-drills m80-down m80-clean m80-deps \
         _m80-fetch _prereq-check _cluster-up _cluster-down \
         build test help
 
@@ -126,6 +140,19 @@ m80-run: ## Run KubeMicroVM UAT against the running m80 stack
 	@echo ""
 	@echo "Results: $(RESULTS)/report.html"
 
+full-drills: _prereq-check _m80-fetch ## Clone m80, spin up cluster+operator with injection, run m80's failure drills, tear down
+	$(MAKE) m80-up M80_INJECTION=1
+	$(MAKE) m80-drills || ($(MAKE) m80-down; exit 1)
+	$(MAKE) m80-down
+
+m80-drills: ## Run m80's failure drills against a stack brought up with M80_INJECTION=1
+	@test -x "$(M80_DIR)/uat/drills.sh" || \
+	  (echo "ERROR: no uat/drills.sh in $(M80_DIR). Run 'make m80-up M80_INJECTION=1' first." && exit 1)
+	@# quota-refusal restarts m80, which forgets everything it holds, so it
+	@# refuses to run while KubeMicroVM resources exist outside its namespace.
+	@# Run the drills on a fresh stack, not after the UAT suite.
+	REGION="$(REGION)" "$(M80_DIR)/uat/drills.sh" $(DRILLS)
+
 m80-down: _cluster-down ## Tear down the cluster
 
 m80-clean: m80-down ## Tear down cluster and remove the m80 checkout
@@ -155,6 +182,7 @@ _cluster-up:
 	MAX_ACCOUNT_MEMORY_MIB="$(MAX_ACCOUNT_MEMORY_MIB)" \
 	M80_DIR="$(M80_DIR)" \
 	CHART_REF="$(CHART_REF)" \
+	M80_INJECTION="$(M80_INJECTION)" \
 	  env -u CHART_VERSION "$(CURDIR)/uat/m80-up-wrapper.sh"
 	@echo "==> Uninstalling chart 1.0.12 and doing fresh install of v$(CHART_VERSION)"
 	helm uninstall kube-microvm-operator -n "$(NS)" --wait 2>/dev/null || true
