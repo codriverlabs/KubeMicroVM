@@ -86,13 +86,13 @@ jobs:
           #
           # The microvm-linux-amd64 download-artifact step above is the real fix for
           # the deterministic failure this job previously hit on every attempt:
-          # m80's uat/Dockerfile builds its test-runner container with
-          #   curl -fsSL .../releases/latest/download/microvm-linux-${TARGETARCH}
+          # without a local binary, m80's uat/Dockerfile downloads the CLI from
+          #   .../releases/latest/download/microvm-linux-${TARGETARCH}
           # which is a hard circular dependency when this job IS the release gate —
           # releases/latest only becomes complete once native-build.yml's own release
-          # job runs, which needs this job to pass first. uat/patch-m80-dockerfile.sh
-          # (invoked by `make m80-run`) rewrites that RUN line to COPY in the binary
-          # downloaded above instead, when present at the repo root.
+          # job runs, which needs this job to pass first. `make m80-run` copies the
+          # binary downloaded above into m80's uat/ directory, and m80's Dockerfile
+          # uses a uat/microvm-linux-<arch> it finds there instead of downloading.
           #
           # RELEASE_GATE=true additionally excludes tests tagged release-gate-skip
           # (e.g. QS-00, which downloads install_kube_microvm.sh from releases/latest
