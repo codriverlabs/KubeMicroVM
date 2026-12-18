@@ -16,6 +16,8 @@
 #   REGION           AWS region passed to the operator          (default: us-east-1)
 #   RESULTS          Robot Framework output directory           (default: uat/results/m80/)
 #   MAX_ACCOUNT_MEMORY_MIB  m80 memory ceiling                 (default: 262144)
+#   MICROVM_CLI_VERSION  release the UAT runner downloads the microvm CLI from
+#                    when no microvm-linux-<arch> is at the repo root (default: latest)
 #   EMULATED         true if control plane is emulated (m80) vs real AWS/EKS;
 #                    skips EKS-only UAT checks like Pod Identity when true
 #                    (default: true for k3d, false for k3s-xpress)
@@ -43,6 +45,7 @@ CHART_VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v/
 REGION                 ?= us-east-1
 RESULTS                ?= $(CURDIR)/uat/results/m80
 MAX_ACCOUNT_MEMORY_MIB ?= 262144
+MICROVM_CLI_VERSION    ?= latest
 CLUSTER_PROVIDER       ?= k3d
 
 # Whether the control plane is emulated (m80) rather than real AWS/EKS.
@@ -115,7 +118,15 @@ m80-run: ## Run KubeMicroVM UAT against the running m80 stack
 	@test -d "$(M80_DIR)" || \
 	  (echo "ERROR: m80 not found at $(M80_DIR). Run 'make m80-up' first." && exit 1)
 	@mkdir -p "$(RESULTS)"
-	@$(CURDIR)/uat/patch-m80-dockerfile.sh "$(M80_DIR)"
+	@# m80's runner image takes the microvm CLI from uat/microvm-linux-<arch> when
+	@# present, and otherwise downloads release MICROVM_CLI_VERSION. A release gate
+	@# runs before its own release exists, so CI puts this run's build at the repo
+	@# root and it is copied in here.
+	@for f in $(wildcard $(CURDIR)/microvm-linux-amd64 $(CURDIR)/microvm-linux-arm64); do \
+	  echo "==> microvm CLI for the UAT runner: $$f"; \
+	  install -m 0755 "$$f" "$(M80_DIR)/uat/"; \
+	done
+	MICROVM_CLI_VERSION="$(MICROVM_CLI_VERSION)" \
 	KUBEMICROVM="$(CURDIR)" \
 	RESULTS="$(RESULTS)" \
 	REGION="$(REGION)" \

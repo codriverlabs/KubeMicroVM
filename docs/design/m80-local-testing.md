@@ -184,7 +184,7 @@ still being gated by that same step.
 ### Problem 1: m80's Dockerfile fetches the CLI from `releases/latest`
 
 `.m80/uat/Dockerfile` (third-party, re-cloned fresh on every run — not our code)
-builds its test-runner container with:
+built its test-runner container with:
 
 ```dockerfile
 RUN curl -fsSL -o /usr/local/bin/microvm \
@@ -198,16 +198,15 @@ either way this is wrong or fails outright (`curl` exit 22 / HTTP 404), and fail
 identically on every retry since `releases/latest`'s state doesn't change between
 attempts.
 
-**Fix**: `uat/patch-m80-dockerfile.sh`, invoked by `make m80-run` right before
-calling `.m80/uat/run.sh`, rewrites that `RUN curl ...` line to `COPY` in a
-locally-provided `microvm-linux-${TARGETARCH}` binary instead — found via
-`MICROVM_CLI_AMD64`/`MICROVM_CLI_ARM64` env overrides, a `microvm-linux-<arch>`
-file at the repo root (how CI provides it — `uat-m80` downloads the
-`microvm-linux-amd64` artifact from the `native-cli` job it depends on), or a
-local `operator-cli/target/microvm-runner` build. If none of these are found,
-the Dockerfile is left untouched and falls back to the original
-`releases/latest` behavior — so plain `make full` without a pre-built CLI still
-works for anyone not hitting this specific gate scenario.
+**Fix**: m80's `uat/Dockerfile` now installs `uat/microvm-linux-${TARGETARCH}`
+when that file is in its build context, and downloads only when it is not, from
+the release `MICROVM_CLI_VERSION` names (default `latest`). `make m80-run` copies
+a `microvm-linux-<arch>` file from the repo root into `.m80/uat/` before calling
+`.m80/uat/run.sh`. In CI that file is there because `uat-m80` downloads the
+`microvm-linux-amd64` artifact from the `native-cli` job it depends on. Without
+one, plain `make full` downloads the CLI as before, and
+`make m80-run MICROVM_CLI_VERSION=v1.0.19` pins the release it comes from.
+Earlier versions rewrote m80's Dockerfile with `uat/patch-m80-dockerfile.sh`.
 
 ### Problem 2: `QS-00` tests the installer script from `releases/latest`
 
@@ -259,7 +258,6 @@ exact circular-dependency bug) since the external-dependency issues (like
 |------|---------|
 | `Makefile` | `full`, `m80-up`, `m80-run`, `m80-down`, `m80-clean` targets; `EMULATED`, `RELEASE_GATE` vars |
 | `uat/m80-up-wrapper.sh` | Intercepts `helm install` in m80's `up.sh`; substitutes local tgz when available |
-| `uat/patch-m80-dockerfile.sh` | Rewrites m80's `uat/Dockerfile` to use a local `microvm` CLI binary instead of `releases/latest`, when available |
 | `uat/k3s-xpress-up.sh` | Cluster setup for the k3s-xpress provider |
 | `uat/bootstrap-ca.sh` | Manual CA secret generation fallback (not used in normal flow) |
 | `operator-controller/src/main/helm/templates/cluster-issuer.yaml` | `ClusterIssuer` with `post-install` hook (fixes chicken-and-egg) |
