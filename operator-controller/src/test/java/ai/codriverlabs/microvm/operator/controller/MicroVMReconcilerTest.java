@@ -1,6 +1,9 @@
 package ai.codriverlabs.microvm.operator.controller;
 
 import ai.codriverlabs.microvm.operator.controller.aws.*;
+import ai.codriverlabs.microvm.operator.controller.metrics.OperatorMetrics;
+import ai.codriverlabs.microvm.operator.controller.quota.QuotaGuard;
+import ai.codriverlabs.microvm.operator.controller.spi.DefaultQuotaPolicy;
 import ai.codriverlabs.microvm.operator.controller.reconciler.DriftDetector;
 import ai.codriverlabs.microvm.operator.controller.reconciler.MicroVMReconciler;
 import ai.codriverlabs.microvm.operator.core.enums.DesiredState;
@@ -8,7 +11,11 @@ import ai.codriverlabs.microvm.operator.core.enums.MicroVMState;
 
 import ai.codriverlabs.microvm.operator.core.model.*;
 import ai.codriverlabs.microvm.operator.core.state.MicroVMStateMachine;
+import ai.codriverlabs.microvm.operator.spi.image.ImageRefResolver;
+import ai.codriverlabs.microvm.operator.spi.image.ImageResolution;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
+import io.fabric8.kubernetes.client.KubernetesClient;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -220,6 +227,78 @@ class MicroVMReconcilerTest {
     void isAlreadyTerminatedOrGone_generic_false() {
         var ex = new RuntimeException("network timeout");
         assertFalse(MicroVMReconciler.isAlreadyTerminatedOrGone(ex));
+    }
+
+    @Test
+    @DisplayName("RunMicrovm answering PENDING leaves the MicroVM Pending until GetMicrovm reports RUNNING")
+    void runAnsweringPendingWaitsForRunning() {
+        MicroVMReconciler reconciler = reconcilerWithMocks();
+        MicroVM microVM = createMicroVM("test-vm", null);
+        microVM.getSpec().setDesiredState(DesiredState.RUNNING);
+        String endpoint = "vm-12345.lambda-microvm.us-east-1.on.aws";
+
+        when(mockClient.runMicroVM(any())).thenReturn(CompletableFuture.completedFuture(
+                new RunMicroVMResponse("vm-12345", endpoint, "PENDING")));
+
+        var first = reconciler.reconcile(microVM, null);
+
+        MicroVMStatus status = microVM.getStatus();
+        assertEquals(MicroVMState.PENDING, status.getState());
+        assertEquals("vm-12345", status.getMicroVmId());
+        assertEquals(endpoint, status.getEndpointUrl());
+        assertEquals("False", readyStatus(status));
+        assertEquals(java.time.Duration.ofSeconds(5).toMillis(), first.getScheduleDelay().orElseThrow());
+
+        when(mockClient.getMicroVM("vm-12345")).thenReturn(CompletableFuture.completedFuture(
+                new DescribeMicroVMResponse("vm-12345", "PENDING", endpoint, null, null)));
+        reconciler.reconcile(microVM, null);
+
+        assertEquals(MicroVMState.PENDING, status.getState());
+        assertEquals("False", readyStatus(status));
+
+        when(mockClient.getMicroVM("vm-12345")).thenReturn(CompletableFuture.completedFuture(
+                new DescribeMicroVMResponse("vm-12345", "RUNNING", endpoint, null, null)));
+        reconciler.reconcile(microVM, null);
+
+        assertEquals(MicroVMState.RUNNING, status.getState());
+        assertEquals("True", readyStatus(status));
+        verify(mockClient, times(1)).runMicroVM(any());
+    }
+
+    @Test
+    @DisplayName("RunMicrovm answering RUNNING sets Running at once")
+    void runAnsweringRunningSetsRunning() {
+        MicroVMReconciler reconciler = reconcilerWithMocks();
+        MicroVM microVM = createMicroVM("test-vm", null);
+        microVM.getSpec().setDesiredState(DesiredState.RUNNING);
+
+        when(mockClient.runMicroVM(any())).thenReturn(CompletableFuture.completedFuture(
+                new RunMicroVMResponse("vm-12345", "vm-12345.lambda-microvm.us-east-1.on.aws", "RUNNING")));
+
+        reconciler.reconcile(microVM, null);
+
+        assertEquals(MicroVMState.RUNNING, microVM.getStatus().getState());
+        assertEquals("True", readyStatus(microVM.getStatus()));
+        verify(mockClient, never()).getMicroVM(any());
+    }
+
+    private MicroVMReconciler reconcilerWithMocks() {
+        ImageRefResolver resolver = mock(ImageRefResolver.class);
+        when(resolver.resolve(any(), any(), any())).thenReturn(
+                ImageResolution.success("arn:aws:lambda:us-east-1:123456789012:microvm-image:python-sandbox", "1"));
+        QuotaGuard quotaGuard = new QuotaGuard(new DefaultQuotaPolicy(),
+                100, 100, 100, 100, 100, 100, 100, 10, 200);
+        return new MicroVMReconciler(mockClient, stateMachine, new DriftDetector(),
+                new OperatorMetrics(new SimpleMeterRegistry()), mock(KubernetesClient.class),
+                quotaGuard, resolver);
+    }
+
+    private static String readyStatus(MicroVMStatus status) {
+        return status.getConditions().stream()
+                .filter(c -> "Ready".equals(c.getType()))
+                .map(Condition::getStatus)
+                .findFirst()
+                .orElse(null);
     }
 
     private MicroVM createMicroVM(String name, MicroVMState state) {

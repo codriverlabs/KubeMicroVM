@@ -65,6 +65,7 @@ public class MicroVMReconciler implements Reconciler<MicroVM>, Cleaner<MicroVM> 
     private static final Logger LOG = Logger.getLogger(MicroVMReconciler.class);
     private static final Duration RESYNC_PERIOD = Duration.ofSeconds(60);
     private static final int AWS_TIMEOUT_SECONDS = 30;
+    private static final Duration PROVISIONING_POLL_PERIOD = Duration.ofSeconds(5);
 
     private final MicroVMClient microVMClient;
     private final MicroVMStateMachine stateMachine;
@@ -105,9 +106,12 @@ public class MicroVMReconciler implements Reconciler<MicroVM>, Cleaner<MicroVM> 
             MicroVMStatus status = resource.getStatus();
             MicroVMState currentState = status.getState();
 
-            // If in Pending state, begin creation
+            // If in Pending state, begin creation, or wait for a VM already
+            // started to report RUNNING
             if (currentState == MicroVMState.PENDING) {
-                return handlePendingState(resource);
+                return status.getMicroVmId() == null
+                        ? handlePendingState(resource)
+                        : handleCreatingState(resource);
             }
 
             // If in Failed state with no microVmId, creation was refused.
@@ -343,7 +347,14 @@ public class MicroVMReconciler implements Reconciler<MicroVM>, Cleaner<MicroVM> 
 
             resource.getStatus().setMicroVmId(response.microvmId());
             resource.getStatus().setEndpointUrl(response.endpoint());
-            return transitionState(resource, MicroVMState.RUNNING, "Running", "MicroVM running, id=" + response.microvmId());
+            if (MicroVMState.RUNNING.getValue().equalsIgnoreCase(response.state())) {
+                return transitionState(resource, MicroVMState.RUNNING, "Running", "MicroVM running, id=" + response.microvmId());
+            }
+            // RunMicrovm usually answers PENDING. Stay Pending with the ID and
+            // endpoint recorded; handleCreatingState polls until RUNNING.
+            transitionState(resource, MicroVMState.PENDING, "Provisioning",
+                    "MicroVM started, id=" + response.microvmId() + ", state=" + response.state());
+            return UpdateControl.patchStatus(resource).rescheduleAfter(PROVISIONING_POLL_PERIOD);
         } catch (Exception e) {
             return handleCreationError(resource, e);
         }
@@ -382,32 +393,31 @@ public class MicroVMReconciler implements Reconciler<MicroVM>, Cleaner<MicroVM> 
         static NetworkResolution error(String reason, String message) { return new NetworkResolution(null, reason, message); }
     }
 
+    /**
+     * Pending with a microVmId: RunMicrovm (or an import) returned a VM that
+     * AWS had not yet reported RUNNING. Poll GetMicrovm until it does.
+     * A VM that is gone, failed or terminating is recreated, as before.
+     */
     private UpdateControl<MicroVM> handleCreatingState(MicroVM resource) {
         String microvmId = resource.getStatus().getMicroVmId();
-        if (microvmId == null) {
+        DescribeMicroVMResponse response = describeFromAws(microvmId);
+        if (response == null) {
             return handlePendingState(resource);
         }
 
-        try {
-            DescribeMicroVMResponse response = microVMClient.getMicroVM(microvmId)
-                .get(AWS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-
-            MicroVMState awsState = MicroVMState.fromValue(response.state());
-            if (awsState == MicroVMState.RUNNING) {
+        MicroVMState awsState = MicroVMState.fromValue(response.state());
+        return switch (awsState) {
+            case PENDING -> {
                 resource.getStatus().setEndpointUrl(response.endpoint());
-                return transitionState(resource, MicroVMState.RUNNING, "Running", "MicroVM is running");
+                yield UpdateControl.patchStatus(resource).rescheduleAfter(PROVISIONING_POLL_PERIOD);
             }
-
-            // Still pending, requeue
-            return UpdateControl.patchStatus(resource).rescheduleAfter(Duration.ofSeconds(5));
-        } catch (AwsApiException e) {
-            if (e.isNotFound()) {
-                return UpdateControl.patchStatus(resource).rescheduleAfter(Duration.ofSeconds(5));
+            case RUNNING, SUSPENDING, SUSPENDED -> {
+                resource.getStatus().setEndpointUrl(response.endpoint());
+                yield transitionState(resource, awsState, awsState.getValue(),
+                        "MicroVM is " + awsState.getValue().toLowerCase() + ", id=" + microvmId);
             }
-            throw e;
-        } catch (Exception e) {
-            return UpdateControl.patchStatus(resource).rescheduleAfter(Duration.ofSeconds(10));
-        }
+            case TERMINATING, TERMINATED, FAILED -> handlePendingState(resource);
+        };
     }
 
     private UpdateControl<MicroVM> executeDriftAction(MicroVM resource, DriftDetector.DriftResult.ActionRequired action) {
