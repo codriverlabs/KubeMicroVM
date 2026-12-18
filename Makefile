@@ -34,7 +34,7 @@
 
 M80_REPO    := https://github.com/INTENTIUS/m80.git
 M80_DIR     ?= $(CURDIR)/.m80
-M80_IMAGE   ?= ghcr.io/intentius/m80:v0.4.1
+M80_IMAGE   ?= ghcr.io/intentius/m80:v0.6.0
 
 # Resolve chart version from nearest git tag; fall back to "main" for
 # untagged clones.
