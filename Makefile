@@ -19,6 +19,9 @@
 #   EMULATED         true if control plane is emulated (m80) vs real AWS/EKS;
 #                    skips EKS-only UAT checks like Pod Identity when true
 #                    (default: true for k3d, false for k3s-xpress)
+#   M80_VM_ENDPOINTS 1 to serve VM endpoints from m80, so the m80-endpoint-auth
+#                    tests run; needs m80 v0.5.0 or newer
+#                    (default: 1 for k3d, 0 for k3s-xpress)
 #
 # Cluster providers (CLUSTER_PROVIDER variable):
 #   k3d (default)    local k3d cluster, follows m80's own harness
@@ -56,6 +59,19 @@ else
 EMULATED ?= false
 endif
 
+# Whether m80 serves VM endpoints (https://<uuid>.lambda-microvm.<region>.on.aws/)
+# to the Robot runner. m80's up.sh and run.sh both read it: up.sh starts m80's
+# HTTPS listener, and run.sh gives the runner a DNS helper that resolves those
+# names to m80. With it on, the m80-endpoint-auth tests run on the emulator.
+# Tests tagged m80-guest-egress stay excluded under EMULATED=true either way:
+# they need code inside the VM to reach the internet, and m80 runs none.
+# The helper joins k3d's docker network, so this is k3d only.
+ifeq ($(CLUSTER_PROVIDER),k3d)
+M80_VM_ENDPOINTS ?= 1
+else
+M80_VM_ENDPOINTS ?= 0
+endif
+
 # Whether this run is gating a release's own publication (e.g. the uat-m80 CI
 # job in native-build.yml, which the release job depends on). Tests tagged
 # release-gate-skip hit releases/latest, which can't be complete while the
@@ -89,6 +105,7 @@ help: ## Show this help
 	@echo "    RESULTS=$(RESULTS)"
 	@echo "    CLUSTER_PROVIDER=$(CLUSTER_PROVIDER)"
 	@echo "    EMULATED=$(EMULATED)"
+	@echo "    M80_VM_ENDPOINTS=$(M80_VM_ENDPOINTS)"
 
 # ─── Build & unit tests ───────────────────────────────────────────────────────
 
@@ -120,7 +137,9 @@ m80-run: ## Run KubeMicroVM UAT against the running m80 stack
 	RESULTS="$(RESULTS)" \
 	REGION="$(REGION)" \
 	CHART_VERSION="$(CHART_VERSION)" \
-	  "$(M80_DIR)/uat/run.sh" --exclude performance $(if $(filter true,$(EMULATED)),--exclude m80-endpoint-auth,) \
+	M80_VM_ENDPOINTS="$(M80_VM_ENDPOINTS)" \
+	  "$(M80_DIR)/uat/run.sh" --exclude performance \
+	  $(if $(filter true,$(EMULATED)),--exclude m80-guest-egress $(if $(filter 1,$(M80_VM_ENDPOINTS)),,--exclude m80-endpoint-auth),) \
 	  $(if $(filter true,$(RELEASE_GATE)),--exclude release-gate-skip,) \
 	  --variable "EMULATED:$(EMULATED)"
 	@echo ""
@@ -153,6 +172,7 @@ _cluster-up:
 	M80_IMAGE="$(M80_IMAGE)" \
 	REGION="$(REGION)" \
 	MAX_ACCOUNT_MEMORY_MIB="$(MAX_ACCOUNT_MEMORY_MIB)" \
+	M80_VM_ENDPOINTS="$(M80_VM_ENDPOINTS)" \
 	M80_DIR="$(M80_DIR)" \
 	CHART_REF="$(CHART_REF)" \
 	  env -u CHART_VERSION "$(CURDIR)/uat/m80-up-wrapper.sh"
