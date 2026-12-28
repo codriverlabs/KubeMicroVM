@@ -49,10 +49,9 @@ INJ-07 Auth Token Non-Empty
 
 INJ-08 Token Works To Call MicroVM
     [Tags]    smoke    m80-endpoint-auth
-    [Documentation]    Known m80 limitation: VM endpoint hostnames resolve to real AWS
-    ...    (m80 has no wildcard DNS/TLS for them), so the call never reaches the
-    ...    emulator. Excluded from emulated (m80) CI runs via --exclude m80-endpoint-auth.
-    ...    Tracked: https://github.com/INTENTIUS/m80/issues/45
+    [Documentation]    Calls the VM endpoint. On m80 this needs M80_VM_ENDPOINTS=1, which
+    ...    the Makefile sets for k3d. Without it the hostname resolves to real AWS,
+    ...    so emulated runs exclude the m80-endpoint-auth tag.
     ${token}=    Run Process    kubectl    exec    inject-pod-${RUN_ID}    -c    app    -n    ${NAMESPACE}    --    cat    /var/run/microvm/auth-token
     ${endpoint}=    Get MicroVM Endpoint    ${INJ_VM}
     ${response}=    Call MicroVM Endpoint    ${endpoint}    ${token.stdout}

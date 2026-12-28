@@ -1,8 +1,8 @@
 package ai.codriverlabs.microvm.operator.cli.commands;
 
 import ai.codriverlabs.microvm.operator.core.model.MicroVM;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import jakarta.inject.Inject;

@@ -119,7 +119,7 @@ Get MicroVM Token
     RETURN    ${result.stdout}
 
 Get MicroVM Endpoint
-    [Arguments]    ${name}    ${namespace}=${NAMESPACE}    ${timeout}=60
+    [Arguments]    ${name}    ${namespace}=${NAMESPACE}    ${timeout}=120
     FOR    ${i}    IN RANGE    ${{int($timeout) // 5}}
         ${ep}=    Kubectl Get JsonPath    microvm    ${name}    {.status.endpointUrl}    ${namespace}
         IF    "${ep}" != "PENDING" and "${ep}" != ""

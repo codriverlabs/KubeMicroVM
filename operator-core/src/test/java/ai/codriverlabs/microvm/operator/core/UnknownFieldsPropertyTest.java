@@ -1,11 +1,10 @@
 package ai.codriverlabs.microvm.operator.core;
 
 import ai.codriverlabs.microvm.operator.core.model.MicroVMSpec;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import net.jqwik.api.*;
 
 /**
@@ -14,13 +13,13 @@ import net.jqwik.api.*;
  */
 class UnknownFieldsPropertyTest {
 
-    private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @Property(tries = 100)
     void unknownFieldsPreservedOnRoundTrip(
             @ForAll("validMicroVMSpecJson") String originalJson,
             @ForAll("unknownFieldKey") String unknownKey,
-            @ForAll("unknownFieldValue") String unknownValue) throws JsonProcessingException {
+            @ForAll("unknownFieldValue") String unknownValue) throws JacksonException {
 
         // Parse the original JSON and inject an unknown field
         ObjectNode node = (ObjectNode) mapper.readTree(originalJson);
@@ -59,7 +58,7 @@ class UnknownFieldsPropertyTest {
                 spec.setMaxIdleDurationSeconds(2);
                 spec.setSuspendedDurationSeconds(300);
                 return mapper.writeValueAsString(spec);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new RuntimeException(e);
             }
         });
