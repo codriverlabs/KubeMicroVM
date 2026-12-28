@@ -192,6 +192,9 @@ _cluster-up:
 	  env -u CHART_VERSION "$(CURDIR)/uat/m80-up-wrapper.sh"
 	@echo "==> Uninstalling chart 1.0.12 and doing fresh install of v$(CHART_VERSION)"
 	helm uninstall kube-microvm-operator -n "$(NS)" --wait 2>/dev/null || true
+	@# Helm leaves CRDs behind on uninstall and never updates them on install.
+	@# Delete the temporary chart's CRDs so the candidate chart installs its schema.
+	kubectl delete crd microvmclasses.lambda.aws.amazon.com microvmimages.lambda.aws.amazon.com microvmnetworks.lambda.aws.amazon.com microvmreplicasets.lambda.aws.amazon.com microvms.lambda.aws.amazon.com --ignore-not-found --timeout=30s
 	helm install kube-microvm-operator "$(CHART_REF)" \
 	  --version "$(CHART_VERSION)" -n "$(NS)" \
 	  --set "app.envs.AWS_MICROVM_ENDPOINT=http://m80.$(NS).svc.cluster.local:4290" \
