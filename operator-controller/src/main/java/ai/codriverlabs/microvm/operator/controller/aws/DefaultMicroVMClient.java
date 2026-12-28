@@ -29,6 +29,11 @@ public class DefaultMicroVMClient implements MicroVMClient {
         this.sdk = builder.build();
     }
 
+    // For unit tests: wraps a given SDK client.
+    DefaultMicroVMClient(LambdaMicrovmsAsyncClient sdk) {
+        this.sdk = sdk;
+    }
+
     @Override
     public CompletableFuture<RunMicroVMResponse> runMicroVM(RunMicroVMRequest request) {
         var builder = RunMicrovmRequest.builder()
@@ -58,7 +63,7 @@ public class DefaultMicroVMClient implements MicroVMClient {
         }
 
         return sdk.runMicrovm(builder.build())
-                .thenApply(r -> new RunMicroVMResponse(r.microvmId(), r.stateAsString(), r.endpoint()));
+                .thenApply(r -> new RunMicroVMResponse(r.microvmId(), r.endpoint(), r.stateAsString()));
     }
 
     @Override
