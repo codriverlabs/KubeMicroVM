@@ -130,47 +130,41 @@ To test a chart change locally:
 make m80-up   # will find and use the local tgz
 ```
 
-## Pass Matrix (v1.0.19 GA vs m80, CI release-gate run)
+## Pass Matrix (Quarkus 4 + M80 v0.6.1 local run)
 
-Latest CI run: 2026-10-06 (v1.0.19 release gate, `RELEASE_GATE=true`).
-**63 of 64 pass, 1 skip.**
+Validated 2026-12-28 against a locally built Quarkus 4 operator and M80
+`v0.6.1`, with `M80_VM_ENDPOINTS=1` and `EMULATED=true`.
+**72 tests passed; 1 EKS-only Pod Identity test was skipped.**
 
 | Suite | Pass | Notes |
 |-------|------|-------|
 | 00 Cluster Setup | 6/6 ✅ (+1 skip) | Pod Identity check correctly skipped via `EMULATED=true` |
-| 01 Quick Start | 7/7 ✅ | `QS-00` excluded under `RELEASE_GATE=true` (see below) |
+| 01 Quick Start | 9/9 ✅ | VM endpoint test runs through M80 TLS/DNS support |
 | 02 RBAC | 8/8 ✅ | |
-| 03 Networking | 2/2 ✅ | `NET-01/02/04` tagged `m80-endpoint-auth`, excluded under `EMULATED=true` |
-| 04 Pod Token Injection | 8/8 ✅ | `INJ-08` tagged `m80-endpoint-auth`, excluded |
+| 03 Networking | 2/2 ✅ | `NET-01/02/04` require guest internet egress and remain excluded |
+| 04 Pod Token Injection | 9/9 ✅ | |
 | 05 ReplicaSet | 6/6 ✅ | |
 | 06 MicroVMClass | 6/6 ✅ | |
-| 07 Drift Autosuspend | 4/4 ✅ | `AUTO-02` tagged `m80-endpoint-auth`, excluded |
-| 08 Memory Sizing | 5/5 ✅ | `MEM-07` tagged `m80-endpoint-auth`, excluded |
+| 07 Drift Autosuspend | 5/5 ✅ | |
+| 08 Memory Sizing | 6/6 ✅ | |
 | 11 Admission | 9/9 ✅ | |
+| 12 CPU Architecture | 4/4 ✅ | Includes x86-64 build, validation, endpoint, and rebuild coverage |
 | 99 Cleanup | 2/2 ✅ | |
 
-**Total: 63/64 passed, 1 skipped** — a clean run with no cluster-level or
-resource-leak failures. The real m80 endpoint-auth limitation (6 tests, see
-below) is excluded by default on `k3d`/m80 via `EMULATED=true`, and `QS-00`'s
-release-gate circular dependency is excluded via `RELEASE_GATE=true` — both
-documented above. Confirmed separately against **real EKS**: all tests
-including the 6 `m80-endpoint-auth`-tagged ones pass (72/72), validating that
-the exclusions are scoped correctly to the emulator's actual limitation rather
-than hiding a real bug.
+M80 does not execute guest application code. Tests that ask code inside a
+MicroVM to access the public internet remain tagged `m80-guest-egress` and are
+excluded in emulated runs. Real EKS UAT remains required for those paths.
 
-### Why `m80-endpoint-auth` tests don't run against m80
+### M80 VM endpoint coverage
 
-#### Endpoint auth (6 tests: QS-07, NET-01/02/04, INJ-08, AUTO-02, MEM-07)
+#### Endpoint auth
 
-The UAT calls `https://<uuid>.lambda-microvm.<region>.on.aws/` — the real AWS
-hostname. It resolves to real AWS, which rejects the m80-issued token with
-`Token authentication failed`. The call never reaches m80.
-
-m80 v0.5.0 and later fix this under `M80_VM_ENDPOINTS=1`: m80 serves VM
-endpoints over HTTPS, and a DNS helper on the k3d network resolves those
-hostnames to it ([m80 guide](https://github.com/INTENTIUS/m80/blob/v0.6.0/docs/kubemicrovm.md#vm-endpoints-in-the-suite)).
-The Makefile sets it for k3d, so these tests now run against m80.
-`make m80-run M80_VM_ENDPOINTS=0` excludes them again.
+M80 `v0.6.1` serves VM endpoints under `M80_VM_ENDPOINTS=1`: it serves
+endpoints over HTTPS, and a DNS helper on the k3d network resolves
+`<uuid>.lambda-microvm.<region>.on.aws` to the emulator
+([m80 guide](https://github.com/INTENTIUS/m80/blob/v0.6.1/docs/kubemicrovm.md#vm-endpoints-in-the-suite)).
+The Makefile enables this for k3d, so endpoint-auth cases, including CPU-03,
+run against M80. `make m80-run M80_VM_ENDPOINTS=0` excludes them again.
 
 NET-01, NET-02 and NET-04 also carry `m80-guest-egress`, which stays excluded
 when `EMULATED=true`. They ask code inside the VM to fetch a public URL, and
@@ -202,16 +196,16 @@ either way this is wrong or fails outright (`curl` exit 22 / HTTP 404), and fail
 identically on every retry since `releases/latest`'s state doesn't change between
 attempts.
 
-**Fix**: `uat/patch-m80-dockerfile.sh`, invoked by `make m80-run` right before
-calling `.m80/uat/run.sh`, rewrites that `RUN curl ...` line to `COPY` in a
-locally-provided `microvm-linux-${TARGETARCH}` binary instead — found via
-`MICROVM_CLI_AMD64`/`MICROVM_CLI_ARM64` env overrides, a `microvm-linux-<arch>`
-file at the repo root (how CI provides it — `uat-m80` downloads the
-`microvm-linux-amd64` artifact from the `native-cli` job it depends on), or a
-local `operator-cli/target/microvm-runner` build. If none of these are found,
-the Dockerfile is left untouched and falls back to the original
-`releases/latest` behavior — so plain `make full` without a pre-built CLI still
-works for anyone not hitting this specific gate scenario.
+**Fix**: M80 `v0.6.1`'s `uat/Dockerfile` installs
+`uat/microvm-linux-${TARGETARCH}` when that file is in its build context, and
+downloads only when it is not, from the release `MICROVM_CLI_VERSION` names
+(default `latest`). `make m80-run` copies a `microvm-linux-<arch>` file from the
+repository root into `.m80/uat/` before calling `.m80/uat/run.sh`. In CI that
+file is there because `uat-m80` downloads the `microvm-linux-amd64` artifact
+from the `native-cli` job it depends on. Without one, plain `make full`
+downloads the CLI as before, and `make m80-run MICROVM_CLI_VERSION=v1.0.19`
+pins the fallback release. Earlier versions rewrote M80's Dockerfile with
+`uat/patch-m80-dockerfile.sh`; that unsupported patch is no longer used.
 
 ### Problem 2: `QS-00` tests the installer script from `releases/latest`
 
@@ -263,7 +257,6 @@ exact circular-dependency bug) since the external-dependency issues (like
 |------|---------|
 | `Makefile` | `full`, `m80-up`, `m80-run`, `m80-down`, `m80-clean` targets; `EMULATED`, `RELEASE_GATE` vars |
 | `uat/m80-up-wrapper.sh` | Intercepts `helm install` in m80's `up.sh`; substitutes local tgz when available |
-| `uat/patch-m80-dockerfile.sh` | Rewrites m80's `uat/Dockerfile` to use a local `microvm` CLI binary instead of `releases/latest`, when available |
 | `uat/k3s-xpress-up.sh` | Cluster setup for the k3s-xpress provider |
 | `uat/bootstrap-ca.sh` | Manual CA secret generation fallback (not used in normal flow) |
 | `operator-controller/src/main/helm/templates/cluster-issuer.yaml` | `ClusterIssuer` with `post-install` hook (fixes chicken-and-egg) |

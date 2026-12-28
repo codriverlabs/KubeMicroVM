@@ -34,7 +34,7 @@ class MicroVMImageArnCollisionTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         kubernetesClient = mock(KubernetesClient.class);
-        webhook = new MicroVMValidatingWebhook(kubernetesClient, new com.fasterxml.jackson.databind.ObjectMapper());
+        webhook = new MicroVMValidatingWebhook(kubernetesClient, new tools.jackson.databind.ObjectMapper());
     }
 
     @SuppressWarnings("unchecked")

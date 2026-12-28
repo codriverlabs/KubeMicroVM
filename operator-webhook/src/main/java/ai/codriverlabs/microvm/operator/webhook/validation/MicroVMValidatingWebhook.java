@@ -6,7 +6,7 @@ import ai.codriverlabs.microvm.operator.core.model.MicroVMImage;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMImageSpec;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMNetwork;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMSpec;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.admission.v1.AdmissionRequest;
 import io.fabric8.kubernetes.api.model.admission.v1.AdmissionResponse;
@@ -157,7 +157,7 @@ public class MicroVMValidatingWebhook {
             if ("UPDATE".equals(request.getOperation()) && request.getObject() != null) {
                 io.fabric8.kubernetes.api.model.ObjectMeta meta = null;
                 try {
-                    var node = objectMapper.convertValue(request.getObject(), com.fasterxml.jackson.databind.JsonNode.class);
+                    var node = objectMapper.convertValue(request.getObject(), tools.jackson.databind.JsonNode.class);
                     var dtNode = node.path("metadata").path("deletionTimestamp");
                     if (!dtNode.isMissingNode() && !dtNode.isNull()) {
                         LOG.debugf("Skipping validation for %s/%s — object is being deleted",

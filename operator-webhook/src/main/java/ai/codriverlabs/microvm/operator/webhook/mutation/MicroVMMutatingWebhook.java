@@ -4,7 +4,7 @@ import ai.codriverlabs.microvm.operator.core.model.MicroVM;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMClass;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMClassSpec;
 import ai.codriverlabs.microvm.operator.core.model.MicroVMSpec;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.admission.v1.AdmissionRequest;
 import io.fabric8.kubernetes.api.model.admission.v1.AdmissionResponse;
 import io.fabric8.kubernetes.api.model.admission.v1.AdmissionReview;

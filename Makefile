@@ -1,7 +1,7 @@
 # KubeMicroVM — developer task runner
 #
 # Prerequisites for the m80/* targets:
-#   docker, k3d (https://k3d.io), kubectl, helm, node >= 20, npm
+#   docker, k3d (https://k3d.io), kubectl, helm, Node.js 22, npm
 #
 # Quick start:
 #   make full                  # clone m80, spin up k3d, run UAT, tear down
@@ -11,8 +11,11 @@
 #
 # Overridable variables (all have sensible defaults):
 #   CHART_VERSION    KubeMicroVM Helm chart version to install  (default: nearest git tag)
-#   M80_IMAGE        m80 container image                        (default: latest release)
+#   M80_VERSION      M80 source and image release to use              (default: v0.6.1)
+#   M80_IMAGE        m80 container image (defaults to M80_VERSION)
 #   M80_DIR          where to clone m80                        (default: .m80/)
+#   MICROVM_CLI_VERSION  release the UAT runner downloads the microvm CLI from
+#                    when no local binary is supplied (default: latest)
 #   REGION           AWS region passed to the operator          (default: us-east-1)
 #   RESULTS          Robot Framework output directory           (default: uat/results/m80/)
 #   MAX_ACCOUNT_MEMORY_MIB  m80 memory ceiling                 (default: 262144)
@@ -37,7 +40,8 @@
 
 M80_REPO    := https://github.com/INTENTIUS/m80.git
 M80_DIR     ?= $(CURDIR)/.m80
-M80_IMAGE   ?= ghcr.io/intentius/m80:v0.4.1
+M80_VERSION ?= v0.6.1
+M80_IMAGE   ?= ghcr.io/intentius/m80:$(M80_VERSION)
 
 # Resolve chart version from nearest git tag; fall back to "main" for
 # untagged clones.
@@ -46,6 +50,7 @@ CHART_VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v/
 REGION                 ?= us-east-1
 RESULTS                ?= $(CURDIR)/uat/results/m80
 MAX_ACCOUNT_MEMORY_MIB ?= 262144
+MICROVM_CLI_VERSION    ?= latest
 CLUSTER_PROVIDER       ?= k3d
 
 # Whether the control plane is emulated (m80) rather than real AWS/EKS.
@@ -99,6 +104,7 @@ help: ## Show this help
 	@echo ""
 	@echo "  Variables:"
 	@echo "    CHART_VERSION=$(CHART_VERSION)"
+	@echo "    M80_VERSION=$(M80_VERSION)"
 	@echo "    M80_IMAGE=$(M80_IMAGE)"
 	@echo "    M80_DIR=$(M80_DIR)"
 	@echo "    REGION=$(REGION)"
@@ -106,6 +112,7 @@ help: ## Show this help
 	@echo "    CLUSTER_PROVIDER=$(CLUSTER_PROVIDER)"
 	@echo "    EMULATED=$(EMULATED)"
 	@echo "    M80_VM_ENDPOINTS=$(M80_VM_ENDPOINTS)"
+	@echo "    MICROVM_CLI_VERSION=$(MICROVM_CLI_VERSION)"
 
 # ─── Build & unit tests ───────────────────────────────────────────────────────
 
@@ -132,7 +139,14 @@ m80-run: ## Run KubeMicroVM UAT against the running m80 stack
 	@test -d "$(M80_DIR)" || \
 	  (echo "ERROR: m80 not found at $(M80_DIR). Run 'make m80-up' first." && exit 1)
 	@mkdir -p "$(RESULTS)"
-	@$(CURDIR)/uat/patch-m80-dockerfile.sh "$(M80_DIR)"
+	@# M80 v0.6.1 uses a CLI binary in uat/microvm-linux-<arch> when present.
+	@# CI downloads this release run's native CLI to the repository root, avoiding
+	@# a circular dependency on releases/latest before the candidate is published.
+	@for f in $(wildcard $(CURDIR)/microvm-linux-amd64 $(CURDIR)/microvm-linux-arm64); do \
+	  echo "==> microvm CLI for the UAT runner: $$f"; \
+	  install -m 0755 "$$f" "$(M80_DIR)/uat/"; \
+	done
+	MICROVM_CLI_VERSION="$(MICROVM_CLI_VERSION)" \
 	KUBEMICROVM="$(CURDIR)" \
 	RESULTS="$(RESULTS)" \
 	REGION="$(REGION)" \
@@ -230,7 +244,8 @@ ifeq ($(CLUSTER_PROVIDER),k3d)
 	@command -v k3d >/dev/null 2>&1 || \
 	  (echo "ERROR: k3d not found — install from https://k3d.io" && exit 1)
 	@command -v node >/dev/null 2>&1 || \
-	  (echo "ERROR: node not found (needed by m80's cluster config builder)" && exit 1)
+	  (echo "ERROR: Node.js 22 is required by m80 v0.6.1" && exit 1)
+	@node -e 'const major = Number(process.versions.node.split(".")[0]); if (major !== 22) { console.error("ERROR: m80 v0.6.1 requires Node.js 22; found " + process.version); process.exit(1); }'
 	@command -v npm >/dev/null 2>&1 || \
 	  (echo "ERROR: npm not found" && exit 1)
 endif
@@ -238,10 +253,13 @@ endif
 
 _m80-fetch:
 	@if [ ! -d "$(M80_DIR)/.git" ]; then \
-	  echo "==> Cloning m80 into $(M80_DIR)"; \
-	  git clone --depth 1 $(M80_REPO) "$(M80_DIR)"; \
+	  echo "==> Cloning m80 $(M80_VERSION) into $(M80_DIR)"; \
+	  git clone --branch "$(M80_VERSION)" --depth 1 "$(M80_REPO)" "$(M80_DIR)"; \
+	elif [ "$$(git -C "$(M80_DIR)" describe --exact-match --tags HEAD 2>/dev/null || true)" != "$(M80_VERSION)" ]; then \
+	  echo "ERROR: $(M80_DIR) is not pinned at $(M80_VERSION). Run 'make m80-clean' before changing M80 versions." >&2; \
+	  exit 1; \
 	else \
-	  echo "==> m80 already present at $(M80_DIR) (run 'make m80-clean' to reset)"; \
+	  echo "==> m80 $(M80_VERSION) already present at $(M80_DIR)"; \
 	fi
 
 # ─── UAT report enrichment ────────────────────────────────────────────────────

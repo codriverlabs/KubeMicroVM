@@ -1,8 +1,8 @@
 package ai.codriverlabs.microvm.operator.tests.integration;
 
 import ai.codriverlabs.microvm.operator.webhook.mutation.PodMutatingWebhook;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.admission.v1.*;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
@@ -136,7 +136,7 @@ class PodMutatingWebhookIT {
         req.setUid("test-uid");
         req.setName(podName);
         req.setNamespace("default");
-        req.setObject(mapper.convertValue(pod, com.fasterxml.jackson.databind.node.ObjectNode.class));
+        req.setObject(mapper.convertValue(pod, tools.jackson.databind.node.ObjectNode.class));
         review.setRequest(req);
         return review;
     }
@@ -165,7 +165,7 @@ class PodMutatingWebhookIT {
         req.setUid("test-uid");
         req.setName(podName);
         req.setNamespace("default");
-        req.setObject(mapper.convertValue(pod, com.fasterxml.jackson.databind.node.ObjectNode.class));
+        req.setObject(mapper.convertValue(pod, tools.jackson.databind.node.ObjectNode.class));
         review.setRequest(req);
         return review;
     }

@@ -63,7 +63,7 @@ jobs:
         run: chmod +x microvm-linux-amd64
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
       - uses: azure/setup-helm@v5
         with:
           version: 'v3.22.0'
@@ -84,15 +84,11 @@ jobs:
           # Retry once: covers transient network blips in m80's own setup (helm repo
           # add/update for cert-manager, etc).
           #
-          # The microvm-linux-amd64 download-artifact step above is the real fix for
-          # the deterministic failure this job previously hit on every attempt:
-          # m80's uat/Dockerfile builds its test-runner container with
-          #   curl -fsSL .../releases/latest/download/microvm-linux-${TARGETARCH}
-          # which is a hard circular dependency when this job IS the release gate —
-          # releases/latest only becomes complete once native-build.yml's own release
-          # job runs, which needs this job to pass first. uat/patch-m80-dockerfile.sh
-          # (invoked by `make m80-run`) rewrites that RUN line to COPY in the binary
-          # downloaded above instead, when present at the repo root.
+          # The microvm-linux-amd64 download-artifact step above avoids a circular
+          # dependency on releases/latest: this release gate runs before its own
+          # release is published. M80 v0.6.1's UAT Dockerfile uses a
+          # uat/microvm-linux-${TARGETARCH} binary from its build context when one is
+          # present, and `make m80-run` copies the downloaded binary there.
           #
           # RELEASE_GATE=true additionally excludes tests tagged release-gate-skip
           # (e.g. QS-00, which downloads install_kube_microvm.sh from releases/latest

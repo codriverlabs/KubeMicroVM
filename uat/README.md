@@ -10,7 +10,7 @@ The fastest way to run the UAT suite is against
 emulator. No AWS account, no credentials, ~5 minutes end-to-end.
 
 ```bash
-# Prerequisites: docker, k3d (https://k3d.io), kubectl, helm, node >= 20, npm
+# Prerequisites: docker, k3d (https://k3d.io), kubectl, helm, Node.js 22, npm
 make full                     # clone m80, spin up k3d, run all suites, tear down
 make m80-up && make m80-run   # step by step — leaves the cluster running
 make m80-down                 # tear down when done
@@ -18,9 +18,10 @@ make m80-down                 # tear down when done
 
 Results land in `uat/results/m80/report.html`.
 
-**Pass matrix**: 63/63 on real AWS (v1.0.17 GA, all 9 suites). On m80 emulator:
-61/72 — see [docs/design/m80-local-testing.md](../docs/design/m80-local-testing.md)
-for the documented failures and root causes.
+**Pass matrix**: the 2026-12-28 M80 `v0.6.1` run passed **72 tests**, with
+one EKS-only Pod Identity test skipped. See
+[the M80 testing design](../docs/design/m80-local-testing.md) for the current
+coverage and emulator limits.
 
 ## Release Candidate Workflow
 

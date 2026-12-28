@@ -3,10 +3,8 @@ package ai.codriverlabs.microvm.operator.core;
 import ai.codriverlabs.microvm.operator.core.enums.DesiredState;
 import ai.codriverlabs.microvm.operator.core.enums.MicroVMState;
 import ai.codriverlabs.microvm.operator.core.model.*;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import net.jqwik.api.*;
 
 import java.util.*;
@@ -17,12 +15,10 @@ import java.util.*;
  */
 class CrdSerializationPropertyTest {
 
-    private final ObjectMapper mapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @Property(tries = 200)
-    void microVMSpecRoundTrip(@ForAll("validMicroVMSpec") MicroVMSpec original) throws JsonProcessingException {
+    void microVMSpecRoundTrip(@ForAll("validMicroVMSpec") MicroVMSpec original) throws JacksonException {
         String json = mapper.writeValueAsString(original);
         MicroVMSpec deserialized = mapper.readValue(json, MicroVMSpec.class);
         assert original.equals(deserialized) :
@@ -30,7 +26,7 @@ class CrdSerializationPropertyTest {
     }
 
     @Property(tries = 200)
-    void microVMStatusRoundTrip(@ForAll("validMicroVMStatus") MicroVMStatus original) throws JsonProcessingException {
+    void microVMStatusRoundTrip(@ForAll("validMicroVMStatus") MicroVMStatus original) throws JacksonException {
         String json = mapper.writeValueAsString(original);
         MicroVMStatus deserialized = mapper.readValue(json, MicroVMStatus.class);
         assert original.equals(deserialized) :
@@ -38,7 +34,7 @@ class CrdSerializationPropertyTest {
     }
 
     @Property(tries = 200)
-    void microVMReplicaSetSpecRoundTrip(@ForAll("validMicroVMReplicaSetSpec") MicroVMReplicaSetSpec original) throws JsonProcessingException {
+    void microVMReplicaSetSpecRoundTrip(@ForAll("validMicroVMReplicaSetSpec") MicroVMReplicaSetSpec original) throws JacksonException {
         String json = mapper.writeValueAsString(original);
         MicroVMReplicaSetSpec deserialized = mapper.readValue(json, MicroVMReplicaSetSpec.class);
         assert original.equals(deserialized) :
@@ -46,7 +42,7 @@ class CrdSerializationPropertyTest {
     }
 
     @Property(tries = 200)
-    void microVMTemplateSpecRoundTrip(@ForAll("validMicroVMTemplateSpec") MicroVMTemplateSpec original) throws JsonProcessingException {
+    void microVMTemplateSpecRoundTrip(@ForAll("validMicroVMTemplateSpec") MicroVMTemplateSpec original) throws JacksonException {
         String json = mapper.writeValueAsString(original);
         MicroVMTemplateSpec deserialized = mapper.readValue(json, MicroVMTemplateSpec.class);
         assert original.equals(deserialized) :
@@ -54,7 +50,7 @@ class CrdSerializationPropertyTest {
     }
 
     @Property(tries = 200)
-    void microVMNetworkSpecRoundTrip(@ForAll("validMicroVMNetworkSpec") MicroVMNetworkSpec original) throws JsonProcessingException {
+    void microVMNetworkSpecRoundTrip(@ForAll("validMicroVMNetworkSpec") MicroVMNetworkSpec original) throws JacksonException {
         String json = mapper.writeValueAsString(original);
         MicroVMNetworkSpec deserialized = mapper.readValue(json, MicroVMNetworkSpec.class);
         assert original.equals(deserialized) :
