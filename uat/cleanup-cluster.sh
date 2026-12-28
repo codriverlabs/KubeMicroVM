@@ -20,6 +20,9 @@ done
 echo "=== Uninstalling Helm chart ==="
 helm uninstall kube-microvm-operator -n kube-microvm --wait 2>/dev/null || true
 
+echo "=== Deleting CRDs so the next install uses the candidate schema ==="
+kubectl delete crd microvmclasses.lambda.aws.amazon.com microvmimages.lambda.aws.amazon.com microvmnetworks.lambda.aws.amazon.com microvmreplicasets.lambda.aws.amazon.com microvms.lambda.aws.amazon.com --ignore-not-found --timeout=30s 2>/dev/null || true
+
 echo "=== Cleaning cert-manager resources ==="
 kubectl delete secret kube-microvm-operator-webhook-tls kube-microvm-operator-ca -n kube-microvm --ignore-not-found
 kubectl delete certificate,issuer --all -n kube-microvm --ignore-not-found
