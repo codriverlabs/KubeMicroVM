@@ -74,14 +74,14 @@ QUOTA_DISCOVERY_RUNTIME=false
 VERSION="${KUBE_MICROVM_VERSION:-}"
 
 # Community image/chart coordinates (public GHCR)
-GHCR_OPERATOR="ghcr.io/codriverlabs/kube-microvm-operator"
-GHCR_AGENT="ghcr.io/codriverlabs/microvm-auth-agent"
+GHCR_OPERATOR="ghcr.io/codriverlabs/kubemicrovm/kube-microvm-operator"
+GHCR_AGENT="ghcr.io/codriverlabs/kubemicrovm/microvm-auth-agent"
 GHCR_HELM="oci://ghcr.io/codriverlabs/helm"
 
 # PRO image/chart coordinates (private GHCR)
-GHCR_PRO_OPERATOR="ghcr.io/codriverlabs/kubemicrovm-pro/kube-microvm-operator-pro"
-GHCR_PRO_GATEWAY="ghcr.io/codriverlabs/kubemicrovm-pro/microvm-gateway"
-GHCR_PRO_HELM="oci://ghcr.io/codriverlabs/kubemicrovm-pro/helm"
+GHCR_PRO_OPERATOR="ghcr.io/plasticity-of-cloud/kubemicrovm-pro/kube-microvm-operator"
+GHCR_PRO_GATEWAY="ghcr.io/plasticity-of-cloud/kubemicrovm-pro/microvm-gateway"
+GHCR_PRO_HELM="oci://ghcr.io/plasticity-of-cloud/helm"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -573,10 +573,10 @@ install_operator_community() {
     fi
 
     OPERATOR_IMAGE="${GHCR_OPERATOR}:${IMAGE_TAG}"
-    [[ -n "$REGISTRY" ]] && OPERATOR_IMAGE="${REGISTRY}/codriverlabs/kube-microvm-operator:${IMAGE_TAG}"
+    [[ -n "$REGISTRY" ]] && OPERATOR_IMAGE="${REGISTRY}/codriverlabs/kubemicrovm/kube-microvm-operator:${IMAGE_TAG}"
 
     AGENT_IMAGE="${GHCR_AGENT}:${IMAGE_TAG}"
-    [[ -n "$REGISTRY" ]] && AGENT_IMAGE="${REGISTRY}/codriverlabs/microvm-auth-agent:${IMAGE_TAG}"
+    [[ -n "$REGISTRY" ]] && AGENT_IMAGE="${REGISTRY}/codriverlabs/kubemicrovm/microvm-auth-agent:${IMAGE_TAG}"
 
     run "kubectl create namespace kube-microvm --dry-run=client -o yaml | kubectl apply -f -"
 
@@ -600,7 +600,7 @@ install_operator_pro() {
         CHART="${SCRIPT_DIR}/charts/kube-microvm-pro-${PRO_HELM_VERSION}.tar.gz"
         info "Using bundled PRO chart: $CHART"
     elif [[ -n "$HELM_REGISTRY" ]]; then
-        CHART="oci://${HELM_REGISTRY}/codriverlabs/kubemicrovm-pro/helm/kube-microvm-pro --version $PRO_HELM_VERSION"
+        CHART="oci://${HELM_REGISTRY}/plasticity-of-cloud/helm/kube-microvm-pro --version $PRO_HELM_VERSION"
         info "Using private Helm registry: $CHART"
         _helm_registry_login "$HELM_REGISTRY"
     else
@@ -613,9 +613,9 @@ install_operator_pro() {
     AGENT_IMAGE="${GHCR_AGENT}:${IMAGE_TAG}"
 
     if [[ -n "$REGISTRY" ]]; then
-        OPERATOR_IMAGE="${REGISTRY}/codriverlabs/kube-microvm-operator-pro:${PRO_IMAGE_TAG}"
-        GATEWAY_IMAGE="${REGISTRY}/codriverlabs/microvm-gateway:${PRO_IMAGE_TAG}"
-        AGENT_IMAGE="${REGISTRY}/codriverlabs/microvm-auth-agent:${IMAGE_TAG}"
+        OPERATOR_IMAGE="${REGISTRY}/plasticity-of-cloud/kubemicrovm-pro/kube-microvm-operator:${PRO_IMAGE_TAG}"
+        GATEWAY_IMAGE="${REGISTRY}/plasticity-of-cloud/kubemicrovm-pro/microvm-gateway:${PRO_IMAGE_TAG}"
+        AGENT_IMAGE="${REGISTRY}/codriverlabs/kubemicrovm/microvm-auth-agent:${IMAGE_TAG}"
     fi
 
     run "kubectl create namespace kube-microvm --dry-run=client -o yaml | kubectl apply -f -"

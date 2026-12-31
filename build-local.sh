@@ -20,7 +20,10 @@ SKIP_TESTS=false
 PUSH=false
 HELM=false
 ONLY=""
-REGISTRY=""
+REGISTRY="${REGISTRY:-ghcr.io}"
+IMAGE_NAMESPACE="${IMAGE_NAMESPACE:-codriverlabs/kubemicrovm}"
+OPERATOR_IMAGE_NAME="${OPERATOR_IMAGE_NAME:-kube-microvm-operator}"
+AGENT_IMAGE_NAME="${AGENT_IMAGE_NAME:-microvm-auth-agent}"
 TAG_OVERRIDE=""
 
 for arg in "$@"; do
@@ -34,7 +37,8 @@ for arg in "$@"; do
       echo "  --push                Push container images after build"
       echo "  --helm                Generate Helm chart tarball into operator-controller/target/helm/"
       echo "  --only <list>         Comma-separated: operator, cli, agent, tests"
-      echo "  --registry <url>      Container registry (default: ghcr.io/codriverlabs)"
+      echo "  --registry <host>     Container registry host (default: ghcr.io)"
+      echo "                         Image namespace defaults to ${IMAGE_NAMESPACE}"
       echo "  --tag <value>         Image/chart tag (default: nearest git tag — pass this for dev pushes"
       echo "                        so you do not overwrite a released image)"
       echo "  --help                Show this help"
@@ -86,6 +90,11 @@ if $PUSH && [[ "${REGISTRY:-}" =~ \.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com ]]; t
   echo "==> ECR login (${ECR_REGION})"
   aws ecr get-login-password --region "${ECR_REGION}" \
     | docker login --username AWS --password-stdin "${REGISTRY}"
+  for repository in "$IMAGE_NAMESPACE/$OPERATOR_IMAGE_NAME" "$IMAGE_NAMESPACE/$AGENT_IMAGE_NAME"; do
+    aws ecr describe-repositories --repository-names "$repository" --region "${ECR_REGION}" &>/dev/null || \
+      aws ecr create-repository --repository-name "$repository" --region "${ECR_REGION}" \
+        --image-scanning-configuration scanOnPush=true >/dev/null
+  done
 fi
 
 # Build Quarkus container-image flags
@@ -95,8 +104,9 @@ image_flags() {
     local flags="-Pjib"   # Jib: no local Docker needed, cross-compiles linux/amd64+arm64
     flags+=" -Dquarkus.container-image.build=true -Dquarkus.container-image.push=true"
     flags+=" -Dquarkus.container-image.tag=${IMAGE_TAG}"
-    [[ -n "$REGISTRY" ]] && flags+=" -Dquarkus.container-image.registry=${REGISTRY%%/*}"
-    [[ -n "$REGISTRY" && "$REGISTRY" == */* ]] && flags+=" -Dquarkus.container-image.group=${REGISTRY#*/}"
+    flags+=" -Dquarkus.container-image.registry=${REGISTRY}"
+    flags+=" -Dquarkus.container-image.group=${IMAGE_NAMESPACE}"
+    flags+=" -Dquarkus.container-image.name=${OPERATOR_IMAGE_NAME}"
     echo "$flags"
   else
     echo "-Dquarkus.container-image.build=false"
@@ -119,7 +129,7 @@ if should_build "operator"; then
     # at release time. Must go through quarkus.kubernetes.env.vars — a
     # quarkus.helm.values.* mapping into the container env array is silently inert.
     # See docs/design/pro-artifact-consumability.md
-    HELM_AGENT_IMAGE="${REGISTRY:+${REGISTRY}/}codriverlabs/kube-microvm-auth-agent:${IMAGE_TAG}"
+    HELM_AGENT_IMAGE="${REGISTRY}/${IMAGE_NAMESPACE}/${AGENT_IMAGE_NAME}:${IMAGE_TAG}"
     HELM_FLAGS="-Dquarkus.helm.version=${IMAGE_TAG} -Dquarkus.helm.create-tar-file=true"
     HELM_FLAGS+=" -Dquarkus.kubernetes.env.vars.MICROVM_AUTH_AGENT_IMAGE=${HELM_AGENT_IMAGE}"
     echo "    auth-agent sidecar pinned to: ${HELM_AGENT_IMAGE}"
@@ -155,7 +165,7 @@ if should_build "agent"; then
     ./mvnw -B -pl operator-auth-agent package $SKIP_FLAG -Dnative \
       -Dquarkus.native.container-build=false
     if $PUSH; then
-      AGENT_REPO="${REGISTRY:+${REGISTRY}/}codriverlabs/kube-microvm-auth-agent"
+      AGENT_REPO="${REGISTRY}/${IMAGE_NAMESPACE}/${AGENT_IMAGE_NAME}"
       AGENT_IMAGE="${AGENT_REPO}:${IMAGE_TAG}"
       echo "==> Building auth-agent native image: ${AGENT_IMAGE}"
       docker build -t "${AGENT_IMAGE}" -f operator-auth-agent/Dockerfile.native operator-auth-agent/
@@ -166,7 +176,7 @@ if should_build "agent"; then
     ./mvnw -B -pl operator-auth-agent package $SKIP_FLAG
     if $PUSH; then
       # JVM mode: build and push via Dockerfile
-      AGENT_REPO="${REGISTRY:+${REGISTRY}/}codriverlabs/kube-microvm-auth-agent"
+      AGENT_REPO="${REGISTRY}/${IMAGE_NAMESPACE}/${AGENT_IMAGE_NAME}"
       AGENT_IMAGE="${AGENT_REPO}:${IMAGE_TAG}"
       echo "==> Building auth-agent image: ${AGENT_IMAGE}"
       docker build -t "${AGENT_IMAGE}" -f operator-auth-agent/Dockerfile operator-auth-agent/

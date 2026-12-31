@@ -304,7 +304,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: ${{ matrix.platform }}
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ steps.tag.outputs.value }}-${{ matrix.arch }}
+          tags: ghcr.io/${{ github.repository_owner }}/kubemicrovm/${{ matrix.image }}:${{ steps.tag.outputs.value }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -333,7 +333,7 @@ jobs:
       - name: Create multi-arch manifest
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/${OWNER}/${{ matrix.image }}"
+          IMAGE="ghcr.io/${OWNER}/kubemicrovm/${{ matrix.image }}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
             MAJOR="${VERSION%%.*}"; MINOR="${VERSION%.*}"
@@ -397,7 +397,7 @@ jobs:
             -Dquarkus.helm.create-tar-file=true \
             -Dquarkus.container-image.tag=${VERSION} \
             -Dquarkus.container-image.build=false \
-            -Dquarkus.kubernetes.env.vars.MICROVM_AUTH_AGENT_IMAGE=ghcr.io/codriverlabs/microvm-auth-agent:${VERSION}
+            -Dquarkus.kubernetes.env.vars.MICROVM_AUTH_AGENT_IMAGE=ghcr.io/codriverlabs/kubemicrovm/microvm-auth-agent:${VERSION}
           CHART_DIR="operator-controller/target/helm/kubernetes/kube-microvm-operator"
           # Guard: the auth-agent sidecar must be pinned to the release version, not ':latest'.
           # This shipped broken in every release up to v1.0.15 with no signal.
