@@ -288,7 +288,7 @@ serviceAccount:
 # Token injection sidecar
 authAgent:
   image:
-    repository: ghcr.io/codriverlabs/microvm-auth-agent
+    repository: ghcr.io/codriverlabs/kubemicrovm/microvm-auth-agent
     tag: latest
 
 tokenEndpoint:
@@ -353,7 +353,7 @@ Quarkus Helm puts everything under `app:`:
 
 ```yaml
 app:
-  image: ghcr.io/codriverlabs/kube-microvm-operator:0.0.1-rc1
+  image: ghcr.io/codriverlabs/kubemicrovm/kube-microvm-operator:0.0.1-rc1
   envs:
     microvm.aws.region: us-east-1
   ports:
